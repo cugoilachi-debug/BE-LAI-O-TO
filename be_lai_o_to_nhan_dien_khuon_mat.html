@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bé lái ô tô – Đường đua giao thông</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<style>
+:root{--green:#137a46;--gold:#ffcf38}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9fe0ff;font-family:Arial,sans-serif}
+button{border:0;border-radius:16px;padding:12px 20px;background:#16844d;color:#fff;font-weight:900;font-size:clamp(15px,1.5vw,22px);cursor:pointer;box-shadow:0 5px 0 #095a32}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 #095a32}
+#gameCanvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#cam{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
+#hud{position:fixed;inset:0;pointer-events:none}
+#top{position:absolute;left:50%;top:1.5%;transform:translateX(-50%);width:min(900px,78vw);padding:10px 18px;border:4px solid white;border-radius:22px;background:#fffffff0;text-align:center;box-shadow:0 5px 18px #234b3540}
+#brand{font-size:clamp(20px,2.5vw,38px);font-weight:1000;color:#17633d}
+#question{font-size:clamp(18px,2.1vw,32px);font-weight:1000;color:#79410b;margin-top:3px}
+#round{font-size:clamp(12px,1.15vw,17px);font-weight:900;color:#39734d;margin-top:3px}
+#controls{position:absolute;top:2%;right:1.5%;display:flex;gap:8px;pointer-events:auto}
+#controls button{font-size:clamp(11px,1vw,15px);padding:9px 12px}
+#status{position:absolute;left:1.5%;top:2%;background:#fffffff0;color:#185c38;border-radius:13px;padding:8px 12px;font-size:13px;font-weight:900}
+#steerText{position:absolute;bottom:20%;left:50%;transform:translateX(-50%);padding:7px 14px;border-radius:20px;background:#ffffffe8;color:#174d32;font-weight:900;font-size:clamp(12px,1.2vw,17px);white-space:nowrap}
+#feedback{position:absolute;top:27%;left:0;right:0;text-align:center;font-size:clamp(28px,4.5vw,64px);font-weight:1000;color:#fff21b;text-shadow:0 4px 5px #174c2c;pointer-events:none}
+#steerWheel{position:absolute;right:3%;bottom:2%;width:clamp(90px,13vw,170px);aspect-ratio:1;border:13px solid #27343c;border-radius:50%;box-shadow:inset 0 0 0 5px #9aa6ad,0 8px 12px #0005;opacity:.95;transition:transform .08s linear}
+#steerWheel:before,#steerWheel:after{content:"";position:absolute;background:#27343c;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:10px}
+#steerWheel:before{width:12px;height:85%}
+#steerWheel:after{height:12px;width:85%}
+#steerWheel span{position:absolute;inset:31%;border-radius:50%;background:linear-gradient(145deg,#65747d,#29343b);border:5px solid #1d282e}
+#cursor{position:fixed;z-index:20;display:none;transform:translate(-50%,-50%);font-size:42px;pointer-events:none;filter:drop-shadow(0 2px 3px white)}
+#start,#finish{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px;background:linear-gradient(145deg,#b9edff,#efffd8 65%,#ffe6a5)}
+.panel{width:min(980px,96vw);padding:25px;border:7px solid white;border-radius:32px;background:#ffffffed;box-shadow:0 14px 35px #315b4540}
+.panel h1{margin:0;color:#17633d;font-size:clamp(30px,5vw,64px)}
+.panel p{color:#426348;font-weight:800;font-size:clamp(17px,1.9vw,25px)}
+.modes{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin:18px 0}
+.mode{width:min(300px,42vw);padding:12px;background:#f3ffe9;color:#245b36;border:5px solid #b5d99c;box-shadow:0 5px 0 #a4c18b}
+.mode.active{background:#fff5c7;border-color:#ffc52d;box-shadow:0 0 0 4px #ffe39b}
+.mode b{display:block;font-size:clamp(19px,2vw,26px)}
+.mode .vehicleIcon{font-size:clamp(65px,8vw,105px);display:block}
+#finish{display:none}
+#finish .medal{font-size:clamp(90px,17vw,180px)}
+#finish h1{color:#17633d}
+#mobileHelp{font-size:13px!important}
+@media(max-width:700px){#top{width:94vw;top:1%;padding:7px 9px}#controls{top:auto;bottom:2%;left:2%;right:auto}#controls button{font-size:11px;padding:7px 9px}#status{top:auto;bottom:12%;left:2%}#steerWheel{right:2%;bottom:2%;width:85px;border-width:8px}#steerText{bottom:16%}}
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<video id="cam" autoplay muted playsinline></video>
+<div id="hud">
+ <div id="top"><div id="brand">🏁 BÉ LÁI Ô TÔ – ĐƯỜNG ĐUA GIAO THÔNG 🏁</div><div id="question"></div><div id="round"></div></div>
+ <div id="controls">
+  <button onclick="startCamera()">📷 Bật camera</button>
+  <button onclick="calibrateHead()">🎯 Căn giữa</button>
+  <button onclick="reverseSteering()">↔ Đảo chiều</button>
+  <button onclick="repeatQuestion()">🔊 Nghe lại</button>
+  <button onclick="fullScreen()">⛶ Toàn màn hình</button>
+ </div>
+ <div id="status">Camera chưa bật • Dùng phím ← →</div>
+ <div id="feedback"></div>
+ <div id="steerText">Di chuyển đầu sang trái / phải để lái xe</div>
+ <div id="steerWheel"><span></span></div>
+</div>
+<div id="cursor">✋</div>
+
+<div id="start">
+ <div class="panel">
+  <h1>🚦 BÉ LÁI Ô TÔ 🚦</h1>
+  <p>ĐƯỜNG ĐUA KHÁM PHÁ GIAO THÔNG AN TOÀN</p>
+  <div class="modes">
+   <button class="mode active" id="carMode"><span class="vehicleIcon">🚘</span><b>BÉ NGỒI TRÊN Ô TÔ</b><p>Điều khiển vô lăng bằng đầu</p></button>
+   <button class="mode" id="bikeMode" onclick="selectBike()"><span class="vehicleIcon">🚲</span><b>BÉ ĐI XE ĐẠP</b><p>Chế độ dự phòng</p></button>
+  </div>
+  <p>Ba đáp án sẽ xuất hiện như những cổng chướng ngại vật trên đường. Bé lái xe vào làn có câu trả lời đúng nhé!</p>
+  <button onclick="beginGame()">BẮT ĐẦU ĐUA XE ▶</button>
+  <p id="mobileHelp">Có thể điều khiển bằng phím mũi tên hoặc rê chuột hoặc dùng phím mũi tên nếu chưa bật camera.</p>
+ </div>
+</div>
+
+<div id="finish">
+ <div class="panel">
+  <div class="medal">🏆</div>
+  <h1>HOAN HÔ TÀI XẾ NHÍ!</h1>
+  <p id="finalScore"></p>
+  <button onclick="restartGame()">CHƠI LẠI 🔄</button>
+ </div>
+</div>
+
+<script>
+const canvas=document.getElementById("gameCanvas"),ctx=canvas.getContext("2d");
+const $=id=>document.getElementById(id);
+let W=innerWidth,H=innerHeight,dpr=1;
+function resize(){W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener("resize",resize);resize();
+
+const bank=[
+ {q:"Đèn giao thông màu đỏ báo hiệu điều gì?",a:[["🛑","DỪNG LẠI",1],["🚗","ĐI TIẾP",0],["↗️","RẼ PHẢI",0]],hint:"Đèn đỏ, bé dừng xe lại nhé!"},
+ {q:"Khi ngồi trên ô tô, bé cần làm gì?",a:[["🪢","THẮT DÂY AN TOÀN",1],["🪟","THÒ ĐẦU RA NGOÀI",0],["🚪","MỞ CỬA KHI XE CHẠY",0]],hint:"Ngồi trên ô tô phải thắt dây an toàn."},
+ {q:"Đi xe đạp, bé cần đội gì?",a:[["🪖","MŨ BẢO HIỂM",1],["👒","MŨ RỘNG VÀNH",0],["🎀","NƠ TÓC",0]],hint:"Mũ bảo hiểm giúp bảo vệ đầu."},
+ {q:"Bé nên sang đường ở đâu?",a:[["🚸","VẠCH QUA ĐƯỜNG",1],["🛣️","GIỮA LÒNG ĐƯỜNG",0],["🏃","CHẠY BẤT NGỜ",0]],hint:"Bé qua đường ở vạch dành cho người đi bộ và có người lớn đi cùng."},
+ {q:"Đèn giao thông màu xanh có ý nghĩa gì?",a:[["🟢","ĐƯỢC ĐI KHI AN TOÀN",1],["🔴","DỪNG LẠI",0],["⚡","ĐI THẬT NHANH",0]],hint:"Đèn xanh được đi khi đường an toàn."},
+ {q:"Người đi bộ nên đi ở đâu?",a:[["🚶","VỈA HÈ",1],["🚘","GIỮA LÒNG ĐƯỜNG",0],["🚲","LÀN XE ĐẠP",0]],hint:"Người đi bộ đi trên vỉa hè."},
+ {q:"Phương tiện nào chạy trên đường ray?",a:[["🚆","TÀU HỎA",1],["🚲","XE ĐẠP",0],["🛵","XE MÁY",0]],hint:"Tàu hỏa chạy trên đường ray."},
+ {q:"Khi ngồi trên xe máy cùng người lớn, bé cần gì?",a:[["🪖","ĐỘI MŨ BẢO HIỂM",1],["🎈","CẦM BÓNG BAY",0],["🧸","ÔM ĐỒ CHƠI",0]],hint:"Bé luôn đội mũ bảo hiểm khi ngồi trên xe máy."}
+];
+let questions=[],qIndex=0,score=0,carX=.5,targetX=.5,speed=0,obstacleZ=0,playing=false,paused=false,answered=false,wrongFlash=0;
+let mode="car",camera=null,faceTracker=null,smoothedHead=.5,neutralHeadX=null,steeringReversed=false,faceSeen=false;
+let roadScroll=0,lastTime=0,rafId=0;
+let obstacleChoices=[],selectedLane=-1,holdStart=0;
+function chooseMode(m){mode=m;$("carMode").classList.toggle("active",m==="car");$("bikeMode").classList.toggle("active",m==="bike")}
+function selectBike(){chooseMode("bike")}
+function say(t){if(!("speechSynthesis"in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="vi-VN";u.rate=.9;u.pitch=1.08;const v=speechSynthesis.getVoices().find(x=>x.lang.toLowerCase().startsWith("vi"));if(v)u.voice=v;speechSynthesis.speak(u)}
+function shuffle(a){let b=[...a];for(let i=b.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b}
+function beginGame(){questions=shuffle(bank);qIndex=0;score=0;carX=targetX=.5;obstacleZ=0;playing=true;$("start").style.display="none";$("finish").style.display="none";$("question").textContent="";loadQuestion();if(!rafId)animate(0);startCamera()}
+function loadQuestion(){answered=false;obstacleZ=0;speed=.18;selectedLane=-1;holdStart=0;obstacleChoices=shuffle(questions[qIndex].a);$("question").textContent=questions[qIndex].q;$("round").textContent=`CHẶNG ${qIndex+1}/${questions.length}  •  ⭐ ${score}`;$("feedback").textContent="";say(questions[qIndex].q)}
+function repeatQuestion(){if(playing)say(questions[qIndex].q)}
+function laneX(lane,z){let perspective=Math.pow(z,1.25);let spread=(.08+.38*perspective);return .5+(lane-1)*spread}
+function projectY(z){return H*.28+Math.pow(z,1.7)*H*.48}
+function drawBackground(dt){
+ const sky=ctx.createLinearGradient(0,0,0,H*.55);sky.addColorStop(0,"#72d4ff");sky.addColorStop(1,"#e4f8ce");ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle="#ffe78a";ctx.beginPath();ctx.arc(W*.83,H*.15,Math.min(W,H)*.055,0,Math.PI*2);ctx.fill();
+ // distant hills and town
+ ctx.fillStyle="#8ccf82";ctx.beginPath();ctx.moveTo(0,H*.43);ctx.quadraticCurveTo(W*.17,H*.26,W*.34,H*.43);ctx.quadraticCurveTo(W*.62,H*.24,W*.82,H*.43);ctx.lineTo(W,H*.43);ctx.lineTo(W,H*.62);ctx.lineTo(0,H*.62);ctx.fill();
+ for(let i=0;i<9;i++){let x=i*W/8;let bh=H*(.06+(i%3)*.025);ctx.fillStyle=["#f6c77e","#f4a8a1","#f5df8d"][i%3];ctx.fillRect(x,H*.39-bh,W*.055,bh);ctx.fillStyle="#fff4d0";for(let r=0;r<2;r++)for(let c=0;c<2;c++)ctx.fillRect(x+W*.012+c*W*.022,H*.405-bh+r*H*.027,W*.009,H*.012)}
+ // grass
+ ctx.fillStyle="#62b96b";ctx.fillRect(0,H*.43,W,H*.57);
+ // perspective road
+ let topY=H*.34,bottomY=H*1.02,topL=W*.46,topR=W*.54,botL=-W*.10,botR=W*1.10;
+ ctx.fillStyle="#4c535c";ctx.beginPath();ctx.moveTo(topL,topY);ctx.lineTo(topR,topY);ctx.lineTo(botR,bottomY);ctx.lineTo(botL,bottomY);ctx.closePath();ctx.fill();
+ // road shoulders
+ ctx.strokeStyle="#fff";ctx.lineWidth=Math.max(4,W*.006);ctx.beginPath();ctx.moveTo(topL,topY);ctx.lineTo(botL,bottomY);ctx.moveTo(topR,topY);ctx.lineTo(botR,bottomY);ctx.stroke();
+ // dashed lane markings animated
+ for(let lane=1;lane<=2;lane++){
+  for(let k=0;k<8;k++){
+   let z=((k/8+roadScroll)%1);let y=projectY(z),spread=(.08+.38*Math.pow(z,1.25));
+   let x=lane===1?.5:.5+(lane===2?1:-1)*spread*.5;
+   let width=W*(.003+z*.012),len=H*(.018+z*.045);
+   ctx.fillStyle="#fff4c4";ctx.fillRect(W*x-width/2,y-len/2,width,len);
+  }
+ }
+ // trees along shoulders
+ for(let side of [-1,1])for(let i=0;i<5;i++){
+  let z=((i/5+roadScroll*.25)%1),y=projectY(z),spread=.5+z*.28,x=W*(.5+side*spread);
+  let size=H*(.025+z*.075);
+  ctx.font=`${size*1.8}px serif`;ctx.textAlign="center";ctx.fillText(i%2?"🌳":"🌲",x,y);
+ }
+}
+function drawObstacle(option,lane,z){
+ const x=laneX(lane,z)*W,y=projectY(z),scale=.25+z*1.05;
+ const w=Math.min(W*.24, W*(.105+z*.13)),h=H*(.12+z*.12);
+ ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+ // roadblock legs and warning stripes
+ ctx.fillStyle="#f5f0dc";ctx.strokeStyle="#34414a";ctx.lineWidth=5;
+ ctx.fillRect(-w/2,-h*.28,w,h*.68);ctx.strokeRect(-w/2,-h*.28,w,h*.68);
+ ctx.fillStyle="#e94c3c";ctx.fillRect(-w/2,-h*.28,w*.22,h*.68);ctx.fillRect(w*.28,-h*.28,w*.22,h*.68);
+ ctx.fillStyle="#fff";ctx.fillRect(-w*.39,-h*.18,w*.78,h*.48);
+ ctx.textAlign="center";ctx.textBaseline="middle";ctx.font=`${Math.max(22,H*.065)}px Arial`;ctx.fillStyle="#222";ctx.fillText(option[0],0,-h*.015);
+ ctx.font=`bold ${Math.max(12,H*.019)}px Arial`;ctx.fillStyle="#163d2b";
+ const words=option[1].split(" ");let lines=[],line="";
+ words.forEach(word=>{let test=(line+" "+word).trim();if(ctx.measureText(test).width>w*.72&&line){lines.push(line);line=word}else line=test});if(line)lines.push(line);
+ lines.slice(0,3).forEach((s,i)=>ctx.fillText(s,0,h*.12+i*h*.075));
+ // striped road cones
+ ctx.fillStyle="#f28a28";ctx.beginPath();ctx.moveTo(-w*.18,h*.42);ctx.lineTo(-w*.07,h*.12);ctx.lineTo(w*.07,h*.12);ctx.lineTo(w*.18,h*.42);ctx.closePath();ctx.fill();ctx.fillStyle="#fff";ctx.fillRect(-w*.12,h*.28,w*.24,h*.045);
+ ctx.restore();
+}
+function drawCarInterior(){
+ // bonnet and dashboard in first-person cockpit
+ const grad=ctx.createLinearGradient(0,H*.78,0,H);grad.addColorStop(0,"#44535c");grad.addColorStop(1,"#17232b");
+ ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(0,H*.83);ctx.quadraticCurveTo(W*.5,H*.72,W,H*.83);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fill();
+ // hood
+ ctx.fillStyle="#e64b3e";ctx.beginPath();ctx.moveTo(W*.32,H*.86);ctx.quadraticCurveTo(W*.5,H*.78,W*.68,H*.86);ctx.lineTo(W*.82,H);ctx.lineTo(W*.18,H);ctx.closePath();ctx.fill();
+ ctx.strokeStyle="#ffad86";ctx.lineWidth=4;ctx.stroke();
+ // steering wheel
+ let angle=(carX-.5)*.8;
+ ctx.save();ctx.translate(W*.83,H*.86);ctx.rotate(angle);let r=Math.min(W,H)*.105;
+ ctx.strokeStyle="#18232b";ctx.lineWidth=r*.2;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();
+ ctx.strokeStyle="#b6c4cb";ctx.lineWidth=r*.07;ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(0,r);ctx.moveTo(-r,0);ctx.lineTo(r,0);ctx.stroke();
+ ctx.fillStyle="#263944";ctx.beginPath();ctx.arc(0,0,r*.28,0,Math.PI*2);ctx.fill();ctx.restore();
+ // small dashboard gauges
+ for(let i=0;i<3;i++){ctx.fillStyle="#14252d";ctx.beginPath();ctx.arc(W*(.37+i*.075),H*.91,Math.min(W,H)*.025,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#a5d9d5";ctx.lineWidth=2;ctx.stroke()}
+}
+function drawObstacles(){if(!playing||answered)return;obstacleChoices.forEach((a,i)=>drawObstacle(a,i,obstacleZ))}
+function render(dt){
+ drawBackground(dt);
+ if(playing&&!answered){obstacleZ+=dt*.000085;roadScroll=(roadScroll+dt*.00022)%1;if(obstacleZ>=1){evaluateLane()}}
+ drawObstacles();drawCarInterior();
+}
+function evaluateLane(){
+ if(answered)return;let lane=carX<.34?0:carX>.66?2:1;
+ const chosen=obstacleChoices[lane];
+ if(chosen&&chosen[2]){answered=true;score++;$("feedback").textContent="⭐ CHÍNH XÁC! BÉ GIỎI QUÁ! ⭐";say("Chính xác! Bé lái xe rất giỏi!");setTimeout(()=>{qIndex++;if(qIndex>=questions.length)finishGame();else loadQuestion()},2300)}
+ else{answered=true;$("feedback").textContent="🚧 ÔI! MÌNH THỬ LẠI NHÉ!";say(questions[qIndex].hint);setTimeout(()=>{obstacleZ=0;carX=targetX=.5;answered=false;$("feedback").textContent=""},1800)}
+}
+function animate(t){rafId=requestAnimationFrame(animate);let dt=Math.min(40,t-(lastTime||t));lastTime=t;if(playing)render(dt);else{drawBackground(0);drawCarInterior()}}
+function steerTo(x){if(!playing||answered)return;targetX=Math.max(.06,Math.min(.94,x));$("steerWheel").style.transform=`rotate(${(targetX-.5)*100}deg)`;carX+=(targetX-carX)*.14}
+function onFaceResults(results){
+ const face=results.multiFaceLandmarks?.[0];
+ if(!face){
+  $("cursor").style.display="none";
+  $("status").textContent="Chưa thấy khuôn mặt • Hãy nhìn về phía camera";
+  faceSeen=false;
+  return;
+ }
+ // Điểm 1 là đầu mũi, dùng làm mốc ổn định để theo dõi vị trí đầu.
+ const noseX=face[1].x;
+ faceSeen=true;
+ $("cursor").style.display="block";
+ $("cursor").style.left=(noseX*innerWidth)+"px";
+ $("cursor").style.top=(face[1].y*innerHeight)+"px";
+ if(neutralHeadX===null){
+  neutralHeadX=noseX;
+  smoothedHead=.5;
+  $("status").textContent="Đã nhận diện mặt • Đang căn giữa, giữ đầu thẳng nhé";
+  say("Cô đã thấy khuôn mặt bé. Bé giữ đầu thẳng một chút nhé!");
+  return;
+ }
+ const delta=noseX-neutralHeadX;
+ const deadZone=.018;
+ let movement=Math.abs(delta)<deadZone?0:delta-Math.sign(delta)*deadZone;
+ // Ảnh camera thường chưa lật gương: chuyển động đầu sang trái
+ // của trẻ làm tọa độ mũi tăng, vì vậy đảo dấu để xe rẽ trái.
+ let direction=steeringReversed?1:-1;
+ let wanted=.5 + direction*movement*2.8;
+ wanted=Math.max(.04,Math.min(.96,wanted));
+ smoothedHead=smoothedHead*.72+wanted*.28;
+ $("status").textContent="Đã nhận diện khuôn mặt • Di chuyển đầu trái/phải để lái";
+ steerTo(smoothedHead);
+}
+function calibrateHead(){
+ if(!faceSeen){
+  $("status").textContent="Chưa thấy mặt • Hãy nhìn thẳng vào camera";
+  say("Bé hãy nhìn về phía camera nhé!");
+  return;
+ }
+ // Lần kết quả tiếp theo sẽ đặt lại mốc giữa đầu.
+ neutralHeadX=null;
+ $("status").textContent="Đang căn giữa • Giữ đầu thẳng nhé";
+}
+function reverseSteering(){
+ steeringReversed=!steeringReversed;
+ $("status").textContent=steeringReversed?"Đã đảo chiều lái":"Đã dùng chiều lái mặc định";
+ say(steeringReversed?"Đã đổi chiều điều khiển":"Đã trở về chiều điều khiển ban đầu");
+}
+async function startCamera(){
+ if(camera)return;
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw Error("Cần HTTPS hoặc localhost");
+  $("status").textContent="Đang bật camera...";
+  faceTracker=new FaceMesh({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}`});
+  faceTracker.setOptions({
+   maxNumFaces:1,
+   refineLandmarks:true,
+   minDetectionConfidence:.65,
+   minTrackingConfidence:.65
+  });
+  faceTracker.onResults(onFaceResults);
+  camera=new Camera($("cam"),{
+   onFrame:async()=>{if(faceTracker)await faceTracker.send({image:$("cam")})},
+   width:1280,height:720
+  });
+  await camera.start();
+  $("status").textContent="Camera đã bật • Nhìn vào camera để điều khiển xe";
+ }catch(e){
+  camera=null;
+  $("status").textContent="Camera chưa bật • Dùng phím ← →";
+  alert("Không bật được camera. Hãy cấp quyền camera và mở trang bằng HTTPS hoặc localhost.");
+  console.error(e);
+ }
+}
+function finishGame(){playing=false;$("finish").style.display="flex";$("finalScore").textContent=`Bé trả lời đúng ${score}/${questions.length} câu. Chúc mừng con!`;say("Chúc mừng tài xế nhí! Con đã hoàn thành đường đua giao thông an toàn.")}
+function restartGame(){$("finish").style.display="none";beginGame()}
+function fullScreen(){if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()}
+addEventListener("keydown",e=>{if(e.key==="ArrowLeft")steerTo(targetX-.12);if(e.key==="ArrowRight")steerTo(targetX+.12)});
+let mouseDown=false;addEventListener("pointerdown",e=>{if(e.target.tagName!=="BUTTON")mouseDown=true});addEventListener("pointerup",()=>mouseDown=false);addEventListener("pointermove",e=>{if(mouseDown&&e.pointerType==="mouse")steerTo(e.clientX/innerWidth)});
+animate(0);
+</script>
+</body>
+</html>
